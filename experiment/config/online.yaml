@@ -5,7 +5,7 @@
 paths:
   # Data paths: relative to this machine's data_root_prefix in machines.yaml
   control_data_dir: "wasabi_control_test_261112_114801" # TODO change this during an experiment
-  wasabi_data_dir: "wasabi_stim_test_twoPC_261120_170306" # TODO change this during an experiment
+  wasabi_data_dir: "wasabi_stim_test_261204_152018" # TODO change this during an experiment
   results_dir: "results"             # relative to the WASABI repo, or absolute
   output: "next_stim.json"           # next stim, rewritten after every trial
   history: null                      # null: history_<strategy>_<date>_<time>.npz, e.g. history_tiled_...

@@ -31,8 +31,8 @@ Running the program:
     # Only save json
     uv run python experiment/src/wasabi_online.py --source online --wasabi-data-dir R --control-data-dir C
     # To send stim selection over serialport
-    uv run python experiment/src/wasabi_online.py --source online --wasabi-data-dir R --control-data-dir C --serial-port COM3
-
+    uv run python experiment/src/wasabi_online.py --source online --serial-port /dev/ttyACM0
+    
     # another config file
     uv run python experiment/src/wasabi_online.py --config my_session.yaml
 """
