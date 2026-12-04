@@ -56,6 +56,14 @@ class StimConfig:
 
 
 @dataclass
+class SerialConfig:
+    # Each new stim is sent as its group indices, comma separated, one line: "1,5\n"
+    port: str | None = None  # e.g. COM3 or /dev/ttyACM0; None: nothing is sent
+    baudrate: int = 115200
+    group_base: int = 0  # number of the first group in the message
+
+
+@dataclass
 class RecordingConfig:
     num_channels: int = 128
     sample_rate: float = 30000.0
@@ -141,6 +149,7 @@ class OnlineConfig:
     paths: PathsConfig = field(default_factory=PathsConfig)
     session: SessionConfig = field(default_factory=SessionConfig)
     stim: StimConfig = field(default_factory=StimConfig)
+    serial: SerialConfig = field(default_factory=SerialConfig)
     recording: RecordingConfig = field(default_factory=RecordingConfig)
     trial: TrialConfig = field(default_factory=TrialConfig)
     spikes: SpikeConfig = field(default_factory=SpikeConfig)

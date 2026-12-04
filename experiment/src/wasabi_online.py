@@ -1,15 +1,15 @@
 """Run WASABI closed-loop during an experiment.
 
 After the initial control fit it prints the stim channels for the first trial. 
-The next trial is then read based on session.trigger: `keypress` or based on IR 
-falling edge ex: `DIGITAL-IN-02` or `auto` for offline and simulated experiments. 
-The trial is read from a `TrialSource`, and folded into the model with `observe_trial`.
+The next trial is then read based on:
+    session.trigger: `keypress` or based on IR falling edge ex: `DIGITAL-IN-02` or
+    `auto` for offline and simulated experiments
+    The trial is read from a `TrialSource`, and added into the model with `observe_trial`
 
-Settings come from experiment/config/online.yaml (see config_loading.py).
-Dynamics are fit on all recorded channels (recording.num_channels, 128).
-Stim is on a subset of them.
-    Default 80 channels can be stimulated, in 20 contiguous groups of 4, and each candidate switches on one group or two groups
-    (20 choose 1 + 20 choose 2 = 210 candidates). 
+Settings come from experiment/config/online.yaml.
+Stim channels are a subset of them.
+    Default 80 channels can be stimulated, in 20 contiguous groups of 4
+    (20 choose 1 + 20 choose 2 = 210 candidates).
 
 Offline: the candidates are the stims of the recorded session.
 
@@ -17,18 +17,21 @@ Output:
     Channels for the next trial are printed and written to `paths.output` as JSON, in results/online, offline or simulation by source.
 
 Stopping the program:
-    For the keypress trigger: any key = trial done, q = quit.
+    For the keypress trigger (simulation): any key = trial done, q = quit.
     Ctrl-C stops the other triggers.
 
 Running the program:
-    # Simulation: dry run against simulated data
+    # Simulation: simulated data
     uv run python experiment/src/wasabi_online.py --source sim
 
-    # Offline: replay a recorded session: Choose from recorded stims and each choice takes the next unused trial recorded with that stim
+    # Offline: replay a recorded session, choose from recorded stims and takes the next unused trial
     uv run python experiment/src/wasabi_online.py --source offline
 
-    # Online: real data straight from the Intan recording in progress, trials aligned at IR crossings
+    # Online: data streaming from Intan recording, trials aligned at IR crossings
+    # Only save json
     uv run python experiment/src/wasabi_online.py --source online --wasabi-data-dir R --control-data-dir C
+    # To send stim selection over serialport
+    uv run python experiment/src/wasabi_online.py --source online --wasabi-data-dir R --control-data-dir C --serial-port COM3
 
     # another config file
     uv run python experiment/src/wasabi_online.py --config my_session.yaml
@@ -588,14 +591,37 @@ def wait_for_key() -> str:
 
 
 def write_selection(selection: dict, path: Path) -> None:
-    """Atomic write, so a reader on the rig never sees a half-written file.
-
-    The temporary file is named per process, so two sessions writing the same output
+    """The temporary file is named per process, so two sessions writing the same output
     cannot rename each other's temporary file away.
     """
     tmp = path.with_suffix(f"{path.suffix}.{os.getpid()}.tmp")
     tmp.write_text(json.dumps(selection))
     tmp.replace(path)
+
+
+class StimSerial:
+    """Sends each new stim over a serial port as its group indices, one text line: "1,5\\n"."""
+
+    def __init__(self, port: str, baudrate: int = 115200, group_base: int = 0):
+        import serial  # pyserial
+
+        self.serial = serial
+        self.port = serial.Serial(port, baudrate, write_timeout=1.0)
+        self.group_base = group_base
+        print(f"Sending stim selections to {port} at {baudrate} baud")
+
+    def send(self, selection: dict) -> None:
+        message = ",".join(str(g + self.group_base) for g in selection["groups"]) + "\n"
+        try:
+            self.port.write(message.encode("ascii"))
+            self.port.flush()
+        except self.serial.SerialException as e:  # includes the write timeout
+            print(_style(f"  warning: stim not sent to {self.port.port}: {e}", "1;31"), flush=True)
+            return
+        print(f"  sent to {self.port.port}: {message.strip()}", flush=True)
+
+    def close(self) -> None:
+        self.port.close()
 
 
 # Terminal status
@@ -649,8 +675,12 @@ class Running:
         return False
 
 
-def announce(selection: dict, path: Path, trigger: str = "keypress") -> None:
+def announce(
+    selection: dict, path: Path, trigger: str = "keypress", stim_serial: StimSerial | None = None
+) -> None:
     write_selection(selection, path)
+    if stim_serial is not None:
+        stim_serial.send(selection)
     groups = ", ".join(str(g) for g in selection["groups"])
     bar = "=" * 72
     print(_style(
@@ -684,6 +714,7 @@ def parse_args():
         help="control trials: a recording folder with control_trials.npy (control_preproc.py), or an (n_trials, T, N) .npy",
     )
     parser.add_argument("--history", type=Path)
+    parser.add_argument("--serial-port", help="send each new stim's groups to this serial port, e.g. COM3")
     return parser.parse_args()
 
 
@@ -754,6 +785,8 @@ def main():
         value = getattr(args, name)
         if value is not None:
             setattr(cfg.paths, name, str(value.resolve()))
+    if args.serial_port is not None:
+        cfg.serial.port = args.serial_port
     trial, stim, session = cfg.trial, cfg.stim, cfg.session
 
     # What trigger is used to start reading the next trial
@@ -830,6 +863,12 @@ def main():
     )
     history_path.parent.mkdir(parents=True, exist_ok=True)
 
+    # Opened before the control fit, so a wrong port fails straight away
+    stim_serial = (
+        StimSerial(cfg.serial.port, cfg.serial.baudrate, cfg.serial.group_base)
+        if cfg.serial.port else None
+    )
+
     # Fitting control trials
     t0 = time.perf_counter()
     Y_control = source.control_trials()
@@ -855,7 +894,7 @@ def main():
     )
 
     # Announce initial selection of stimuli
-    announce(online.selection(stim.channel_base), output, trigger)
+    announce(online.selection(stim.channel_base), output, trigger, stim_serial)
     if isinstance(source, IntanSource):
         source.start_trials()  # spike detection resumes just before now
     if ir_trigger:
@@ -892,13 +931,15 @@ def main():
             if online.choice < 0:
                 print("\nEvery recorded trial has been used.")
                 break
-            announce(online.selection(stim.channel_base), output, trigger)
+            announce(online.selection(stim.channel_base), output, trigger, stim_serial)
             if ir_trigger:
                 source.arm()
     except KeyboardInterrupt:
         pass
     finally:
         online.save_history(history_path)
+        if stim_serial is not None:
+            stim_serial.close()
         print(f"\nStopped after {online.trial} trials; history saved to {history_path}")
 
 

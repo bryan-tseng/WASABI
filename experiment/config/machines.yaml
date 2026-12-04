@@ -4,3 +4,9 @@ machines:
     code_root_prefix: "/home/bryan/Documents/workspace/"
   NikitaTower: # Nikita
     data_root_prefix: "Y:/"
+  DESKTOP-P3489K1: # Experiments
+    data_root_prefix: "/mnt/c/Intan Recordings"
+    code_root_prefix: "/mnt/c/_DRIVE_D_COPY/WASABI_online/"
+  DESKTOP-F761DOK:
+    data_root_prefix: "/mnt/raynor-recording-pc/Intan Recordings"
+    code_root_prefix: "/mnt/c/Users/walking2/Documents/wasabi"
