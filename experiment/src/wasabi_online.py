@@ -187,8 +187,8 @@ class SimulatedSource:
 
         effect_err: relative error of the stim effect B u over the candidate set,
         ||U_fit B_fitᵀ - U_true B_refᵀ|| / ||U_true B_refᵀ||. B is compared through B u because
-        b and the scale of B trade off, and in the fitted latent basis, B_ref = C_fitᵀ C_true B_true
-        (C_fit has orthonormal columns, so C_fit x_fit = C_true x_true).
+        b and the scale of B trade off, and in the fitted latent basis, B_ref = D_fitᵀ D_true B_true
+        (D_fit has orthonormal columns, so D_fit x_fit = D_true x_true).
         """
         from simulations import effective_stim_input
 
@@ -197,11 +197,11 @@ class SimulatedSource:
         padded = np.zeros((len(candidates), p["B"].shape[1]))
         padded[:, : candidates.shape[1]] = candidates
         U_true = effective_stim_input(padded, p["V"], p["b"])
-        C_true, B_true = np.asarray(p["C"]), np.asarray(p["B"])
+        D_true, B_true = np.asarray(p["D"]), np.asarray(p["B"])
         candidates = jnp.asarray(candidates)
 
         def evaluate(model, prior) -> dict:
-            B_ref = np.asarray(model.observation.C).T @ C_true @ B_true
+            B_ref = np.asarray(model.observation.D).T @ D_true @ B_true
             U_fit = np.asarray(jax.vmap(model.stim_input)(candidates))
             true_effect = U_true @ B_ref.T
             pred_effect = U_fit @ np.asarray(prior.B).T
@@ -411,7 +411,7 @@ class OnlineSession:
     # disk to the start of fitting), wait_s (the next_trial call that returned the trial, the
     # last part of fit_delay_s), preprocess_s (background spike detection since the previous
     # trial; overlaps everything else, so not part of the delay), fitting_s (filter and
-    # refit), and the fitted B mean (K, S), C (N, K) and b after it (B_trial, C_trial,
+    # refit), and the fitted B mean (K, S), D (N, K) and b after it (B_trial, D_trial,
     # b_trial). Per stim decision, one more than trials (entry 0 is the first stim):
     # acquisition_s (scoring the candidates) and decided_at (Unix time), and for DOptimal the
     # decision variable: scores (n_candidates,) and score_prior_logdet, the prior's log det.
@@ -419,7 +419,7 @@ class OnlineSession:
     history: dict = field(default_factory=lambda: {
         "choice": [], "logdet": [], "refit_loss": [], "fit_delay_s": [], "wait_s": [],
         "preprocess_s": [], "fitting_s": [],
-        "acquisition_s": [], "decided_at": [], "B_trial": [], "C_trial": [], "b_trial": [],
+        "acquisition_s": [], "decided_at": [], "B_trial": [], "D_trial": [], "b_trial": [],
     })
     fit_losses: np.ndarray | None = None  # control fit loss per step
     fit_converged: bool = False
@@ -534,9 +534,9 @@ class OnlineSession:
         self.history["wait_s"].append(wait_s)
         self.history["preprocess_s"].append(preprocess_s)
         # Fitted stim effect after the trial, so B can be compared across trials (e.g. with the
-        # final B offline): C B u is the same in any latent basis, u = u(s; b) of this trial
+        # final B offline): D B u is the same in any latent basis, u = u(s; b) of this trial
         self.history["B_trial"].append(np.asarray(self.prior.B))
-        self.history["C_trial"].append(np.asarray(self.model.observation.C))
+        self.history["D_trial"].append(np.asarray(self.model.observation.D))
         self.history["b_trial"].append(float(self.model.dynamics.b))
         if self.evaluate is not None:
             for name, value in self.evaluate(self.model, self.prior).items():

@@ -1,5 +1,5 @@
 # WASABI
-Weighted Adaptive Stimulation After Batch-testing Identification (WASABI)
+Weighted Adaptive Stimulation with Active Bayesian Identification (WASABI)
 
 # Overview
 This repository contains the simulation code for the identification of stimulation parameters.  
@@ -11,11 +11,10 @@ Folder structure:
 ├── src
 │   └── wasabi
 │       ├── dynamics_models    # DynamicsModel base; LinearDynamics (A, Q, V, b)
-│       ├── observation_models # ObservationModel base; PoissonObservations (C, d)
+│       ├── observation_models # ObservationModel base; PoissonObservations (D, d)
 │       ├── model.py           # StateSpaceModel(dynamics, observation), make_poisson_lds
-│       ├── inference/ekf.py   # blanking-aware EKF; latent filter/smoother
+│       ├── inference/ekf.py   # blanking-aware EKF; latent filter/smoother; damped iterated smoother
 │       ├── inference/joint.py # joint EKF over [x; vec(B)], BPosterior
-│       ├── inference/relinearize.py # damped iterated smoother (re-linearization)
 │       ├── fitting.py         # refit / fit_initial / fit_batch (EM), TrialBuffer
 │       ├── selection.py       # expected end-of-trial log det, DOptimal / Tile / Random
 │       └── experiment.py      # observe_trial, run_adaptive, run_batch
@@ -75,24 +74,24 @@ pip install -e . -e simulations   # or: pip install -e ".[cuda]" -e simulations
 Model (see `docs/problem_formulation/joint_ekf.tex`):
 
     x_t = A x_{t-1} + B u(s_t) + eps_t,   u(s) = softplus(V s + b) - softplus(b)
-    y_t ~ Poisson(softplus(C x_t + d))
+    y_t ~ Poisson(softplus(D x_t + d))
 
-1. **Control fit** (`fit_initial`): fit A, C, d, Q on control trials, where the stim
-   input is zero and B drops out. C is kept orthonormal, which pins the latent scale.
+1. **Control fit** (`fit_initial`): fit A, D, d, Q on control trials, where the stim
+   input is zero and B drops out. D is kept orthonormal, which pins the latent scale.
 2. **Per stim trial** (`observe_trial`):
    1. the joint EKF tracks the augmented state [x; vec(B)] through the trial, with the
       Poisson noise diag(rate) and blanked bins handled in the update;
-   2. A, C, d, Q, b are refit on all trials so far, with B at its posterior mean;
+   2. A, D, d, Q, b are refit on all trials so far, with B at its posterior mean;
    3. the posterior over B is rotated into the refit latent basis and carried to the
       next trial as its prior.
 3. **Stim selection** (`selection.py`): each candidate pattern is scored by the expected
    log det of the B covariance at the end of the trial, by rolling the joint EKF
    covariance forward. `DOptimal` picks the smallest; `Tile` and `Random` are baselines.
 4. **Recorded data** (`fit_batch`): EM over a fixed set of trials, alternating a joint EKF
-   pass over every trial with a refit of A, C, d, Q, b.
+   pass over every trial with a refit of A, D, d, Q, b.
 
 The filters can optionally re-linearize the Poisson observation around the smoothed trajectory
-and run again (a damped iterated extended Kalman smoother, `inference/relinearize.py`), so the
+and run again (a damped iterated extended Kalman smoother, `damped_gauss_newton` in `inference/ekf.py`), so the
 posterior is the Laplace approximation at the trial's posterior mode. `relinearize_iters`
 (`--relinearize-iters` in the script) sets the number of passes; the default 0 is the plain EKF,
 which fit better in our tests.

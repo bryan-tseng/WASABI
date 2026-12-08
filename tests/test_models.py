@@ -30,15 +30,15 @@ def make_model(key):
         lambda m: (m.A, m.b), model.dynamics, (3.0 * jr.normal(key, (K, K)), jnp.array(-0.3))
     )
     observation = eqx.tree_at(
-        lambda m: m.C, model.observation, jr.normal(jr.split(key)[0], (N, K))
+        lambda m: m.D, model.observation, jr.normal(jr.split(key)[0], (N, K))
     )
     return StateSpaceModel(dynamics, observation)
 
 
 def test_project_constraints():
     model = make_model(jr.key(0)).project()
-    C, dynamics = model.observation.C, model.dynamics
-    np.testing.assert_allclose(C.T @ C, jnp.eye(K), atol=1e-10)
+    D, dynamics = model.observation.D, model.dynamics
+    np.testing.assert_allclose(D.T @ D, jnp.eye(K), atol=1e-10)
     assert jnp.linalg.norm(dynamics.A, ord=2) <= dynamics.rho_max + 1e-10
 
 
@@ -60,7 +60,7 @@ def rotate(model, R):
         mu0=R @ dyn.mu0,
         Sigma0=R @ dyn.Sigma0 @ R.T,
     )
-    return StateSpaceModel(dynamics, PoissonObservations(C=obs.C @ R.T, d=obs.d))
+    return StateSpaceModel(dynamics, PoissonObservations(D=obs.D @ R.T, d=obs.d))
 
 
 def test_rotation_invariance_after_realign():

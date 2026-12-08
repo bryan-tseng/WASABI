@@ -8,18 +8,17 @@ the transition into x_t, then y_t is observed.
 The prior (mu0, Sigma0) is on x_{-1}.
 
 With `relinearize_iters > 0` the observation is re-linearized around the smoothed trajectory
-and the filter is run again (the damped iterated smoother of relinearize.py); 0 is the plain EKF.
+and the filter is run again (the damped iterated smoother, `damped_gauss_newton`); 0 is the plain EKF.
 """
 
+from collections.abc import Callable
 from functools import partial
-
 
 import equinox as eqx
 import jax
 import jax.numpy as jnp
 from jax import Array, lax
 
-from wasabi.inference.relinearize import RELINEARIZE_ITERS, damped_gauss_newton
 from wasabi.model import StateSpaceModel
 from wasabi.utils import symmetrize
 
@@ -167,6 +166,61 @@ def smoothed_path(
 ) -> Array:
     """(T, K) smoothed latent means of one filter + RTS pass, linearized at `lin_xs`."""
     return _rts(model, *_filter(model, B, ys, ss, keep, Qs, lin_xs)[1:])[0]
+
+
+# ---- Re-linearization: damped Gauss-Newton over a trial's trajectory (the iterated EKS) ----
+#
+# The EKF linearizes the observation at the predicted mean, before seeing the counts. Iterating
+# instead re-linearizes every bin's observation at the smoothed mean of the previous pass and runs
+# the filter and smoother again. Each pass is one Gauss-Newton step on the trial's log posterior,
+# so it converges to the posterior mode, and the covariance of the last pass is the curvature at
+# the mode (the Laplace approximation). See Bell (1994), "The iterated Kalman smoother as a
+# Gauss-Newton method", and Paninski et al. (2010), "A new look at state-space models for neural
+# data".
+#
+# Only the observation is re-linearized: with linear dynamics the transition is exactly linear in
+# the state (x, and vec(B) in the joint filter), so the prediction has nothing to re-linearize.
+#
+# Damping: a full step can overshoot when the rate is very nonlinear, so each step is scaled by
+# the first of `STEP_SIZES` that increases the log posterior, or skipped if none does.
+
+# Passes after the plain EKF pass. 0 (the default) is the plain EKF; set > 0 for the damped
+# iterated smoother. In our tests iterating fit worse (higher NLL on real data, higher error in
+# the closed-loop simulation), likely because the refit loss is still the plug-in likelihood at the
+# predicted mean while the update is linearized at the smoothed path.
+RELINEARIZE_ITERS = 0
+STEP_SIZES = (1.0, 0.5, 0.25, 0.125)
+
+
+def damped_gauss_newton(
+    smooth: Callable,
+    log_density: Callable,
+    trajectory,
+    num_iters: int,
+):
+    """Refine a linearization point by `num_iters` damped Gauss-Newton steps.
+
+    smooth(trajectory) -> the smoothed trajectory of a pass linearized at `trajectory`
+    log_density(trajectory) -> the trial's log posterior at `trajectory`
+    trajectory: a pytree of arrays, e.g. the latent path, or (latent path, vec(B))
+    """
+    steps = jnp.array(STEP_SIZES)
+
+    def step(current, _):
+        proposal = smooth(current)
+        candidates = jax.tree.map(
+            lambda a, b: a + steps.reshape((-1,) + (1,) * a.ndim) * (b - a), current, proposal
+        )
+        improves = jax.vmap(log_density)(candidates) > log_density(current)
+        # First (largest) step that improves, or keep the current point
+        best = jnp.argmax(improves)
+        current = jax.tree.map(
+            lambda c, a: jnp.where(improves.any(), c[best], a), candidates, current
+        )
+        return current, None
+
+    trajectory, _ = lax.scan(step, trajectory, None, length=num_iters)
+    return trajectory
 
 
 def _linearization(model, B, ys, ss, keep, Qs, relinearize_iters):

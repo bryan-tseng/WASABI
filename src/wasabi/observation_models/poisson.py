@@ -11,13 +11,13 @@ from wasabi.utils import inv_softplus, polar, softplus
 
 
 class PoissonObservations(ObservationModel):
-    """y_t ~ Poisson(softplus(C x_t + d)).
+    """y_t ~ Poisson(softplus(D x_t + d)).
 
-    C has orthonormal columns (enforced by `project`), which pins the latent scale and
+    D has orthonormal columns (enforced by `project`), which pins the latent scale and
     leaves only an orthogonal ambiguity in the latent basis.
     """
 
-    C: Array
+    D: Array
     d: Array
     beta_emit: float = eqx.field(static=True, default=1.0)
 
@@ -30,24 +30,24 @@ class PoissonObservations(ObservationModel):
         mean_rate: Array | None = None,
         **kwargs,
     ) -> Self:
-        """Random orthonormal C, d matched to `mean_rate` when given."""
+        """Random orthonormal D, d matched to `mean_rate` when given."""
         beta_emit = kwargs.get("beta_emit", 1.0)
         d = (
             jnp.zeros(num_channels)
             if mean_rate is None
             else inv_softplus(jnp.clip(mean_rate, 1e-3), beta_emit)
         )
-        return cls(C=polar(jr.normal(key, (num_channels, state_dim))), d=d, **kwargs)
+        return cls(D=polar(jr.normal(key, (num_channels, state_dim))), d=d, **kwargs)
 
     @property
     @override
     def num_channels(self) -> int:
-        return self.C.shape[0]
+        return self.D.shape[0]
 
     @override
     def rate(self, x: Array) -> Array:
         # floor keeps log(rate) and the diag(rate) noise away from zero
-        return softplus(self.C @ x + self.d, self.beta_emit) + 1e-4
+        return softplus(self.D @ x + self.d, self.beta_emit) + 1e-4
 
     @override
     def noise_var(self, rate: Array) -> Array:
@@ -60,8 +60,8 @@ class PoissonObservations(ObservationModel):
 
     @override
     def basis_change(self, old: Self) -> Array:
-        return self.C.T @ old.C
+        return polar(self.D.T @ old.D)
 
     @override
     def project(self) -> Self:
-        return eqx.tree_at(lambda m: m.C, self, polar(self.C))
+        return eqx.tree_at(lambda m: m.D, self, polar(self.D))

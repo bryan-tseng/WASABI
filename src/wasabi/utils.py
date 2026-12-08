@@ -34,14 +34,14 @@ def polar(M: Array) -> Array:
 def symmetrize(P: Array) -> Array:
     return 0.5 * (P + P.swapaxes(-1, -2))
 
-# Alignment of C
-def alignment(C_target, C_source) -> tuple[np.ndarray, np.ndarray]:
-    """Change-of-basis matrices aligning C_source's latents into C_target's basis.
+# Alignment of D
+def alignment(D_target, D_source) -> tuple[np.ndarray, np.ndarray]:
+    """Change-of-basis matrices aligning D_source's latents into D_target's basis.
 
-    Returns (rot, rot_inv) with rot_inv = pinv(C_source) @ C_target.
+    Returns (rot, rot_inv) with rot_inv = pinv(D_source) @ D_target.
     """
-    C_target, C_source = np.asarray(C_target), np.asarray(C_source)
-    rot_inv = np.linalg.pinv(C_source) @ C_target
+    D_target, D_source = np.asarray(D_target), np.asarray(D_source)
+    rot_inv = np.linalg.pinv(D_source) @ D_target
     return np.linalg.pinv(rot_inv), rot_inv
 
 # Evaluating B

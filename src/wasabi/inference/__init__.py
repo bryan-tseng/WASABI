@@ -1,4 +1,5 @@
 from wasabi.inference.ekf import (
+    RELINEARIZE_ITERS,
     Posterior,
     batch_smooth_latents,
     ekf_update,
@@ -6,4 +7,3 @@ from wasabi.inference.ekf import (
     smooth_latents,
 )
 from wasabi.inference.joint import BPosterior, filter_trial, filter_trials, smooth_trial
-from wasabi.inference.relinearize import RELINEARIZE_ITERS

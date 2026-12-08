@@ -1,10 +1,10 @@
-"""Fitting the StateSpaceModel parameters (A, C, d, Q, b and the stim-response variance by default) with B held fixed.
+"""Fitting the StateSpaceModel parameters (A, D, d, Q, b and the stim-response variance by default) with B held fixed.
 
 Each step is an optax update on the masked EKF marginal likelihood followed by
 `StateSpaceModel.project` for your constraints
-For example: (orthonormal C, clipped A)
+For example: (orthonormal D, clipped A)
 
-Fields in the model are dotted paths, e.g. "dynamics.A, observation.C"
+Fields in the model are dotted paths, e.g. "dynamics.A, observation.D"
 """
 
 from functools import partial, reduce
@@ -17,9 +17,8 @@ import jax.numpy as jnp
 import optax
 from jax import Array
 
-from wasabi.inference.ekf import filter_latents
+from wasabi.inference.ekf import RELINEARIZE_ITERS, filter_latents
 from wasabi.inference.joint import BPosterior, filter_trials
-from wasabi.inference.relinearize import RELINEARIZE_ITERS
 from wasabi.model import StateSpaceModel
 
 REFIT_FIELDS = (
@@ -27,7 +26,7 @@ REFIT_FIELDS = (
     "dynamics.Q_chol",
     "dynamics.b",
     "dynamics.log_stim_var",
-    "observation.C",
+    "observation.D",
     "observation.d",
 )
 

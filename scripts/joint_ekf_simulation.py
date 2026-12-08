@@ -1,6 +1,6 @@
 """Closed-loop identification of B with the joint EKF, on simulated Poisson LDS data.
 
-For each of several ground truths (different A, C, d, Q, B), fits the dynamics on control
+For each of several ground truths (different A, D, d, Q, B), fits the dynamics on control
 trials, then runs DOptimal / Tile / Random stim selection for several seeds, refitting the
 dynamics after every trial. Saves the per-trial error curves to results/ and a summary
 figure to figures/.
@@ -12,7 +12,7 @@ import argparse
 import os
 from pathlib import Path
 
-os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
+# os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
 
 import jax
 import jax.numpy as jnp
@@ -135,13 +135,13 @@ def make_evaluator(params, candidates, beta_stim):
     the scale of B trade off and only the product B u is identifiable.
     """
     U_true = effective_stim_input(candidates, params["V"], params["b"], beta_stim)
-    C_true, B_true = params["C"], params["B"]
+    D_true, B_true = params["D"], params["B"]
 
     stim_var_true = params.get("stim_var", np.zeros(B_true.shape[1]))
 
     def evaluate(model, prior):
-        # C_fit x_fit = C_true x_true, and C_fit has orthonormal columns
-        B_ref = np.asarray(model.observation.C.T) @ C_true @ B_true
+        # D_fit x_fit = D_true x_true, and D_fit has orthonormal columns
+        B_ref = np.asarray(model.observation.D.T) @ D_true @ B_true
         U_fit = np.asarray(jax.vmap(model.stim_input)(jnp.asarray(candidates)))
         true_effect = U_true @ B_ref.T
         pred_effect = U_fit @ np.asarray(prior.B).T
@@ -210,10 +210,10 @@ def run_ground_truth(gt, args, strategies_for):
     model, losses = fit_initial(
         model, buffer, num_steps=1000, relinearize_iters=args.relinearize_iters
     )
-    angles = np.degrees(subspace_angles(np.asarray(model.observation.C), params["C"]))
+    angles = np.degrees(subspace_angles(np.asarray(model.observation.D), params["D"]))
     print(
         f"[gt {gt}] initial fit NLL per bin {losses[0]:.4f} -> {losses[-1]:.4f}, "
-        f"angles to true C (deg) {np.round(angles, 1)}"
+        f"angles to true D (deg) {np.round(angles, 1)}"
     )
 
     strategies = strategies_for(len(candidates))

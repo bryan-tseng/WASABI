@@ -12,7 +12,7 @@ from wasabi.model import StateSpaceModel, make_poisson_lds
 from wasabi.utils import unvec, vec
 
 K, N = 2, 5
-D = K + K * N
+AUG_DIM = K + K * N
 
 
 @pytest.fixture
@@ -46,23 +46,23 @@ def test_vec_matches_kron():
 
 
 def test_update_matches_dense_ekf(model):
-    mean = jr.normal(jr.key(3), (D,))
-    cov = random_psd(jr.key(4), D)
+    mean = jr.normal(jr.key(3), (AUG_DIM,))
+    cov = random_psd(jr.key(4), AUG_DIM)
     y = jnp.arange(N, dtype=float)
 
     _, mean_upd, cov_upd = ekf_update(model, mean, cov, y, jnp.array(True))
 
     rate = model.rate(mean[:K])
-    H = jnp.concatenate([jax.jacfwd(model.rate)(mean[:K]), jnp.zeros((N, D - K))], 1)
+    H = jnp.concatenate([jax.jacfwd(model.rate)(mean[:K]), jnp.zeros((N, AUG_DIM - K))], 1)
     S = H @ cov @ H.T + jnp.diag(rate)
     gain = cov @ H.T @ jnp.linalg.inv(S)
     np.testing.assert_allclose(mean_upd, mean + gain @ (y - rate), rtol=1e-8)
-    np.testing.assert_allclose(cov_upd, (jnp.eye(D) - gain @ H) @ cov, atol=1e-10)
+    np.testing.assert_allclose(cov_upd, (jnp.eye(AUG_DIM) - gain @ H) @ cov, atol=1e-10)
 
 
 def test_linearizing_at_prediction_matches_plain_update(model):
-    mean = jr.normal(jr.key(11), (D,))
-    cov = random_psd(jr.key(12), D)
+    mean = jr.normal(jr.key(11), (AUG_DIM,))
+    cov = random_psd(jr.key(12), AUG_DIM)
     y = jnp.arange(N, dtype=float)
     plain = ekf_update(model, mean, cov, y, jnp.array(True))
     at_prediction = ekf_update(model, mean, cov, y, jnp.array(True), lin_x=mean[:K])
@@ -71,8 +71,8 @@ def test_linearizing_at_prediction_matches_plain_update(model):
 
 
 def test_masked_update_is_identity(model):
-    mean = jr.normal(jr.key(5), (D,))
-    cov = random_psd(jr.key(6), D)
+    mean = jr.normal(jr.key(5), (AUG_DIM,))
+    cov = random_psd(jr.key(6), AUG_DIM)
     y = jnp.full(N, jnp.nan)
 
     loglik, mean_upd, cov_upd = ekf_update(model, mean, cov, y, jnp.array(False))
@@ -83,8 +83,8 @@ def test_masked_update_is_identity(model):
 
 
 def test_structured_predict_matches_jacobian(model):
-    mean = jr.normal(jr.key(7), (D,))
-    cov = random_psd(jr.key(8), D)
+    mean = jr.normal(jr.key(7), (AUG_DIM,))
+    cov = random_psd(jr.key(8), AUG_DIM)
     s = (jnp.arange(N) % 2).astype(float)
 
     pred_mean, pred_cov = predict(model, mean, cov, s)
@@ -97,7 +97,7 @@ def test_structured_predict_matches_jacobian(model):
     # stim adds sum_n u_n^2 stim_var[n] to every latent's process noise
     u = model.stim_input(s)
     Q_s = model.Q + jnp.sum(u**2 * model.dynamics.stim_var) * jnp.eye(K)
-    Q = jnp.zeros((D, D)).at[:K, :K].set(Q_s)
+    Q = jnp.zeros((AUG_DIM, AUG_DIM)).at[:K, :K].set(Q_s)
     np.testing.assert_allclose(pred_mean, augmented_transition(mean), rtol=1e-10)
     np.testing.assert_allclose(pred_cov, F @ cov @ F.T + Q, atol=1e-10)
     np.testing.assert_allclose(transition_matrix(model, mean[:K], s), F, atol=1e-12)

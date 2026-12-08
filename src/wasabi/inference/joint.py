@@ -11,7 +11,7 @@ unchanged because B is constant and has no process noise.
 
 The measurement update is `ekf.ekf_update`, shared with the latent-only filter. With
 `relinearize_iters > 0` the observation is re-linearized around the smoothed latent path and the
-filter is run again (the damped iterated smoother of relinearize.py), so the B posterior is the
+filter is run again (the damped iterated smoother, `ekf.damped_gauss_newton`), so the B posterior is the
 Laplace approximation at the trial's posterior mode instead of the plain EKF one.
 """
 
@@ -22,8 +22,14 @@ import jax
 import jax.numpy as jnp
 from jax import Array, lax
 
-from wasabi.inference.ekf import Posterior, ekf_update, smoothed_path, trajectory_log_density
-from wasabi.inference.relinearize import RELINEARIZE_ITERS, damped_gauss_newton
+from wasabi.inference.ekf import (
+    RELINEARIZE_ITERS,
+    Posterior,
+    damped_gauss_newton,
+    ekf_update,
+    smoothed_path,
+    trajectory_log_density,
+)
 from wasabi.model import StateSpaceModel
 from wasabi.utils import symmetrize, unvec, vec
 
@@ -103,8 +109,8 @@ def predict(
 def transition_matrix(model: StateSpaceModel, x: Array, s: Array) -> Array:
     """Dense F~ linearized at x, only used by the smoother."""
     K = model.state_dim
-    D = K + model.state_dim * model.num_inputs
-    return jnp.eye(D).at[:K, :].set(build_aug_operator(model, x, s))
+    aug_dim = K + model.state_dim * model.num_inputs
+    return jnp.eye(aug_dim).at[:K, :].set(build_aug_operator(model, x, s))
 
 
 def _filter(model, prior, ys, ss, keep, Qs, lin_xs, store):

@@ -9,7 +9,7 @@ from tqdm import trange
 
 from wasabi.fitting import REFIT_FIELDS, TrialBuffer, refit
 from wasabi.inference.joint import BPosterior, filter_trial
-from wasabi.inference.relinearize import RELINEARIZE_ITERS
+from wasabi.inference.ekf import RELINEARIZE_ITERS
 from wasabi.model import StateSpaceModel
 from wasabi.selection import SelectionStrategy, TrialDesign
 
@@ -31,7 +31,7 @@ def observe_trial(
 
     1. Runs the joint EKF over [x; vec(B)] with the dynamics fixed to get the posterior over B.
     2. Add a trial to the buffer.
-    3. Refits A, C, d, Q, b and the stim variance on every trial in the trial buffer with B fixed
+    3. Refits A, D, d, Q, b and the stim variance on every trial in the trial buffer with B fixed
        at its posterior mean; its posterior covariance is counted as extra noise in stim bins.
     4. Re-expresses the B posterior in the refit latent basis.
     """

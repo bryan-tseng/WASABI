@@ -4,7 +4,7 @@ from scipy.linalg import expm
 from .utils import effective_stim_input, make_toeplitz_V, softplus_np
 
 
-def make_ground_truth_params(K=4, N=128, spectral_radius=0.9, sigma2_Q=0.2, sigma2_C=1.0, w=3.0, b_input=0.8, B_scale=5.0, seed=0, identity_V=True):
+def make_ground_truth_params(K=4, N=128, spectral_radius=0.9, sigma2_Q=0.2, sigma2_D=1.0, w=3.0, b_input=0.8, B_scale=5.0, seed=0, identity_V=True):
     """
     Construct ground-truth PLDS parameters.
 
@@ -13,7 +13,7 @@ def make_ground_truth_params(K=4, N=128, spectral_radius=0.9, sigma2_Q=0.2, sigm
         N (int): number of channels
         spectral_radius (float): Eigenvalues of A radius, eig_A < 1 for stability
         sigma2_Q (float): process noise
-        sigma2_C (float): loading matrix covariance
+        sigma2_D (float): loading matrix covariance
         w (float): spatial spread radius
         b_input (float): perturbation threshold
         identity_V (bool): use V = I instead of the Gaussian spread, so stim hits only
@@ -41,7 +41,7 @@ def make_ground_truth_params(K=4, N=128, spectral_radius=0.9, sigma2_Q=0.2, sigm
     b = b_input # Perturbation threshold
     
     # Measurement params
-    C = rng.standard_normal((N, K)) * np.sqrt(sigma2_C / K) # Loading matrix, scaled to have sigma2_C variance per row (per channel)
+    D = rng.standard_normal((N, K)) * np.sqrt(sigma2_D / K) # Loading matrix, scaled to have sigma2_D variance per row (per channel)
     d = rng.normal(loc=0.1, scale=0.5, size=N) # Per-channel mean log-firing rate set to about 10Hz
 
     # Initial state
@@ -51,7 +51,7 @@ def make_ground_truth_params(K=4, N=128, spectral_radius=0.9, sigma2_Q=0.2, sigm
     # Toeplitz matrix
     V = make_toeplitz_V(N, w, identity=identity_V)
 
-    return dict(A=A, B=B, b=b, C=C, d=d, Q=Q, mu0=mu0, Sigma0=Sigma0, V=V)
+    return dict(A=A, B=B, b=b, D=D, d=d, Q=Q, mu0=mu0, Sigma0=Sigma0, V=V)
 
 
 def make_structured_B(K, N, rng, n_sites=8, site_w=4.0, span=None, amp_sigma=0.8,
@@ -120,7 +120,7 @@ def simulate_trial(params, T, stim_channels, t_stim, n_stim_bins, rng, softplus_
     """Simulate one trial of the PLDS, stimulation happens at one time-step, then samples Poisson spike counts through a softplus link.
 
     Args:
-        params (dict): Ground-truth parameters: A, B, b, C, d, Q, mu0, Sigma0, and V. An optional
+        params (dict): Ground-truth parameters: A, B, b, D, d, Q, mu0, Sigma0, and V. An optional
             "stim_var" (N,) makes the stim response vary across trials: the trial uses
             B + eta with eta[:, n] ~ N(0, stim_var[n] I_K), drawn once per trial.
         T (int): Number of timesteps
@@ -138,14 +138,14 @@ def simulate_trial(params, T, stim_channels, t_stim, n_stim_bins, rng, softplus_
             - s (np.ndarray): Stim indicator over time (nonzero only at t_stim), shape (T, N)
     """
     # Unpack params
-    A, B, b, C, d, Q, mu0, Sigma0, V = (
-        params["A"], params["B"], params["b"], params["C"], params["d"],
+    A, B, b, D, d, Q, mu0, Sigma0, V = (
+        params["A"], params["B"], params["b"], params["D"], params["d"],
         params["Q"], params["mu0"], params["Sigma0"], params["V"],
     )
 
     # Dimensions
     K = A.shape[0]
-    N = C.shape[0]
+    N = D.shape[0]
 
     # Preallocate
     s = np.zeros((T, N))
@@ -168,7 +168,7 @@ def simulate_trial(params, T, stim_channels, t_stim, n_stim_bins, rng, softplus_
         eps = L_Q @ rng.standard_normal(K) # Sample noise using Cholesky factor
         x_t = A @ x_prev + stim_input + eps # state equation
 
-        rate = softplus_np(C @ x_t + d, softplus_beta_emit) # measurement equation
+        rate = softplus_np(D @ x_t + d, softplus_beta_emit) # measurement equation
         y_t = rng.poisson(rate) # TODO can use Ogada sampling process?
 
         # Save results and index
