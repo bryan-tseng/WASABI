@@ -4,8 +4,13 @@
 
 paths:
   # Data paths: relative to this machine's data_root_prefix in machines.yaml
+<<<<<<< Updated upstream
   control_data_dir: "wasabi_control_test_261112_114801" # TODO change this during an experiment
   wasabi_data_dir: "wasabi_stim_test_261204_152018" # TODO change this during an experiment
+=======
+  control_data_dir: "WASABI_test_data/control_test_data_13_trials" # TODO change this during an experiment
+  wasabi_data_dir: "WASABI_test_data/wasabi_test_data_261113_105208" # TODO change this during an experiment
+>>>>>>> Stashed changes
   results_dir: "results"             # relative to the WASABI repo, or absolute
   output: "next_stim.json"           # next stim, rewritten after every trial
   history: null                      # null: history_<strategy>_<date>_<time>.npz, e.g. history_tiled_...
@@ -62,7 +67,7 @@ model:
   initial_fit_tol: 1.0e-4      # control fit stops when the loss improves less than this (relative) over 100 steps
   initial_fit_max_steps: 5000  # hard limit on control fit steps
   freeze_b: false               # keep the stim-input offset b fixed after the control fit (refitting it rescales u(s) under the B posterior)
-  device: gpu                   # gpu | cpu: where the JAX fitting runs
+  device: cpu                   # gpu | cpu: where the JAX fitting runs
 
 offline:
   # Recorded stim session replayed by source: offline, from its RCP_analysis checkpoints

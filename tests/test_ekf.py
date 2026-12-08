@@ -29,7 +29,7 @@ def model():
         mu0=model.mu0,
         Sigma0=model.Sigma0,
     )
-    observation = eqx.tree_at(lambda o: o.d, model.observation, jr.normal(keys[1], (N,)))
+    observation = eqx.tree_at(lambda o: o.rate_model.d, model.observation, jr.normal(keys[1], (N,)))
     return StateSpaceModel(dynamics, observation)
 
 

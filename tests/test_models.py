@@ -17,7 +17,7 @@ from wasabi.inference.ekf import (
 from wasabi.inference.joint import BPosterior, filter_trial, smooth_trial
 from wasabi.dynamics_models import DynamicsModel, LinearDynamics
 from wasabi.model import StateSpaceModel, make_poisson_lds
-from wasabi.observation_models import PoissonObservations
+from wasabi.observation_models import ObservationModel, PoissonNoiseModel, SoftplusLinearRateModel
 from wasabi.selection import TrialDesign, expected_final_logdets
 from wasabi.utils import unvec, vec
 
@@ -30,14 +30,14 @@ def make_model(key):
         lambda m: (m.A, m.b), model.dynamics, (3.0 * jr.normal(key, (K, K)), jnp.array(-0.3))
     )
     observation = eqx.tree_at(
-        lambda m: m.D, model.observation, jr.normal(jr.split(key)[0], (N, K))
+        lambda m: m.rate_model.D, model.observation, jr.normal(jr.split(key)[0], (N, K))
     )
     return StateSpaceModel(dynamics, observation)
 
 
 def test_project_constraints():
     model = make_model(jr.key(0)).project()
-    D, dynamics = model.observation.D, model.dynamics
+    D, dynamics = model.observation.rate_model.D, model.dynamics
     np.testing.assert_allclose(D.T @ D, jnp.eye(K), atol=1e-10)
     assert jnp.linalg.norm(dynamics.A, ord=2) <= dynamics.rho_max + 1e-10
 
@@ -50,7 +50,7 @@ def test_generic_jacobian_matches_linear():
 
 def rotate(model, R):
     """Same generative model expressed in the latent basis x' = R x."""
-    dyn, obs = model.dynamics, model.observation
+    dyn, obs = model.dynamics, model.observation.rate_model
     dynamics = LinearDynamics(
         A=R @ dyn.A @ R.T,
         Q_chol=jnp.linalg.cholesky(R @ dyn.Q @ R.T),
@@ -60,7 +60,9 @@ def rotate(model, R):
         mu0=R @ dyn.mu0,
         Sigma0=R @ dyn.Sigma0 @ R.T,
     )
-    return StateSpaceModel(dynamics, PoissonObservations(D=obs.D @ R.T, d=obs.d))
+    return StateSpaceModel(dynamics, ObservationModel(
+        SoftplusLinearRateModel(D=obs.D @ R.T, d=obs.d, beta_emit=obs.beta_emit), PoissonNoiseModel()
+    ))
 
 
 def test_rotation_invariance_after_realign():

@@ -12,5 +12,15 @@ from wasabi.inference import (
     smooth_trial,
 )
 from wasabi.model import StateSpaceModel, make_poisson_lds
-from wasabi.observation_models import ObservationModel, PoissonObservations
+from wasabi.observation_models import (
+    GaussianNoiseModel,
+    LinearGaussianObservations,
+    LinearRateModel,
+    NoiseModel,
+    ObservationModel,
+    PoissonNoiseModel,
+    RateModel,
+    SoftplusLinearRateModel,
+    SoftplusPoissonObservations,
+)
 from wasabi.selection import DOptimal, Random, Tile, TrialDesign, tile_strategy

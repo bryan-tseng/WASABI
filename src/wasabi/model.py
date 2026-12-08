@@ -4,7 +4,7 @@ import equinox as eqx
 from jax import Array
 
 from wasabi.dynamics_models import DynamicsModel, LinearDynamics
-from wasabi.observation_models import ObservationModel, PoissonObservations
+from wasabi.observation_models import ObservationModel, SoftplusPoissonObservations
 
 
 class StateSpaceModel(eqx.Module):
@@ -93,7 +93,7 @@ def make_poisson_lds(
     """
     return StateSpaceModel(
         LinearDynamics.initialize(state_dim, V, beta_stim=beta_stim),
-        PoissonObservations.initialize(
+        SoftplusPoissonObservations(
             V.shape[0] if num_channels is None else num_channels, state_dim, key, mean_rate,
             beta_emit=beta_emit,
         ),

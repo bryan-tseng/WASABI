@@ -4,7 +4,7 @@ Each step is an optax update on the masked EKF marginal likelihood followed by
 `StateSpaceModel.project` for your constraints
 For example: (orthonormal D, clipped A)
 
-Fields in the model are dotted paths, e.g. "dynamics.A, observation.D"
+Fields in the model are dotted paths, e.g. "dynamics.A, observation.rate_model.D"
 """
 
 from functools import partial, reduce
@@ -26,8 +26,8 @@ REFIT_FIELDS = (
     "dynamics.Q_chol",
     "dynamics.b",
     "dynamics.log_stim_var",
-    "observation.D",
-    "observation.d",
+    "observation.rate_model.D",
+    "observation.rate_model.d",
 )
 
 class TrialBuffer(eqx.Module):
@@ -59,8 +59,8 @@ class TrialBuffer(eqx.Module):
 
     @eqx.filter_jit
     def add(self, ys: Array, ss: Array, keep: Array) -> Self:
-        # Report error if our of bounds
-        i = eqx.error_if(self.size, self.size >= self.valid.shape[0], "Index is out of bounds")
+        # out-of-bounds .at[].set is silently dropped in JAX, so fail loudly instead
+        i = eqx.error_if(self.size, self.size >= self.valid.shape[0], "TrialBuffer is full")
         return TrialBuffer(
             ys=self.ys.at[i].set(ys),
             ss=self.ss.at[i].set(ss),

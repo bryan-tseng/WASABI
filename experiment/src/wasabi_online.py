@@ -201,7 +201,7 @@ class SimulatedSource:
         candidates = jnp.asarray(candidates)
 
         def evaluate(model, prior) -> dict:
-            B_ref = np.asarray(model.observation.D).T @ D_true @ B_true
+            B_ref = np.asarray(model.observation.rate_model.D).T @ D_true @ B_true
             U_fit = np.asarray(jax.vmap(model.stim_input)(candidates))
             true_effect = U_true @ B_ref.T
             pred_effect = U_fit @ np.asarray(prior.B).T
@@ -536,7 +536,7 @@ class OnlineSession:
         # Fitted stim effect after the trial, so B can be compared across trials (e.g. with the
         # final B offline): D B u is the same in any latent basis, u = u(s; b) of this trial
         self.history["B_trial"].append(np.asarray(self.prior.B))
-        self.history["D_trial"].append(np.asarray(self.model.observation.D))
+        self.history["D_trial"].append(np.asarray(self.model.observation.rate_model.D))
         self.history["b_trial"].append(float(self.model.dynamics.b))
         if self.evaluate is not None:
             for name, value in self.evaluate(self.model, self.prior).items():
